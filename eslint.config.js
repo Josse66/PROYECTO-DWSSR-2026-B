@@ -41,7 +41,7 @@ export default defineConfig([
   ...airbnbBase,
   // Back-end
   {
-    files: ['server/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}'],
+    files: ['server/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}', 'tests/**/*.{js,mjs}'],
     languageOptions: { globals: { ...globals.node } },
   },
   // Front-end
