@@ -141,3 +141,5 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+# Firmware: credenciales locales del ESP32 (se copia de config.example.h)
+firmware/**/config.h
