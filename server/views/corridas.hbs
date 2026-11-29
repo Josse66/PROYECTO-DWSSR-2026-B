@@ -1,0 +1,62 @@
+<div class="mb-4 flex flex-wrap items-end gap-3">
+  <h1 class="mr-auto text-2xl font-semibold">Corridas</h1>
+  <form method="get" class="flex flex-wrap items-end gap-2">
+    <div>
+      <label class="etiqueta" for="f-split">Uso</label>
+      <select id="f-split" name="split" class="campo">
+        <option value="">Todas</option>
+        <option value="entrenamiento" {{#if (eq filtro.split 'entrenamiento')}}selected{{/if}}>Entrenamiento</option>
+        <option value="evaluacion" {{#if (eq filtro.split 'evaluacion')}}selected{{/if}}>Evaluación</option>
+      </select>
+    </div>
+    <div>
+      <label class="etiqueta" for="f-source">Fuente</label>
+      <select id="f-source" name="source" class="campo">
+        <option value="">Todas</option>
+        <option value="real" {{#if (eq filtro.source 'real')}}selected{{/if}}>Real</option>
+        <option value="simulada" {{#if (eq filtro.source 'simulada')}}selected{{/if}}>Simulada</option>
+        <option value="reproduccion" {{#if (eq filtro.source 'reproduccion')}}selected{{/if}}>Reproducción</option>
+      </select>
+    </div>
+    <div>
+      <label class="etiqueta" for="f-condition">Condición</label>
+      <select id="f-condition" name="condition" class="campo">
+        <option value="">Todas</option>
+        {{#each condiciones}}
+          <option value="{{valor}}" {{#if (eq ../filtro.condition valor)}}selected{{/if}}>{{texto}}</option>
+        {{/each}}
+      </select>
+    </div>
+    <button class="btn" type="submit">Filtrar</button>
+  </form>
+</div>
+
+<div class="tarjeta overflow-x-auto">
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th>Corrida</th><th>Dispositivo</th><th>Condición</th><th>Uso</th><th>Fuente</th>
+        <th>Inicio</th><th class="num">Duración</th><th class="num">Mediciones</th>
+        <th class="num">Segmentos</th><th>Estado</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each corridas}}
+        <tr>
+          <td><a class="font-medium text-blue-700 hover:underline" href="/corridas/{{runId}}">{{runId}}</a></td>
+          <td>{{deviceId}}</td>
+          <td>{{condicionTexto}}</td>
+          <td>{{split}}</td>
+          <td><span class="chip {{#if (eq source 'real')}}chip-ok{{else}}chip-aviso{{/if}}">{{source}}</span></td>
+          <td class="whitespace-nowrap">{{fecha startedAt}}</td>
+          <td class="num">{{duracion duracionS}}</td>
+          <td class="num">{{mediciones}}</td>
+          <td class="num">{{segments.length}}</td>
+          <td><span class="chip {{#if (eq status 'activa')}}chip-ok{{else}}chip-neutro{{/if}}">{{status}}</span></td>
+        </tr>
+      {{else}}
+        <tr><td colspan="10" class="py-8 text-center text-slate-400">No hay corridas. Inicia una desde el tablero.</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+</div>

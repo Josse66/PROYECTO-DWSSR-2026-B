@@ -3,6 +3,7 @@ import './styles/main.css';
 
 const paginas = {
   tablero: () => import('./pages/tablero.js'),
+  corrida: () => import('./pages/corrida.js'),
 };
 
 const pagina = document.body.dataset.page;

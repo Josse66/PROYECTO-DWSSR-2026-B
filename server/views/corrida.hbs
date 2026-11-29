@@ -1,0 +1,135 @@
+<div class="mb-4 flex flex-wrap items-center gap-3">
+  <a href="/corridas" class="text-sm text-blue-700 hover:underline">← Corridas</a>
+  <h1 class="text-2xl font-semibold">{{run.runId}}</h1>
+  <span class="chip {{#if (eq run.status 'activa')}}chip-ok{{else}}chip-neutro{{/if}}">{{run.status}}</span>
+  <span class="chip {{#if (eq run.source 'real')}}chip-ok{{else}}chip-aviso{{/if}}">{{run.source}}</span>
+  <div class="ml-auto flex flex-wrap gap-2">
+    <a class="btn" href="/api/corridas/{{run.runId}}/csv">Descargar CSV</a>
+    {{#if (eq run.status 'activa')}}
+      <button id="btn-finalizar" class="btn" type="button">■ Finalizar</button>
+    {{/if}}
+    <button id="btn-borrar" class="btn btn-peligro" type="button">Borrar corrida</button>
+  </div>
+</div>
+
+<div class="grid gap-4 lg:grid-cols-3">
+  <section class="tarjeta">
+    <h2 class="titulo-tarjeta">Datos de la corrida</h2>
+    <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+      <dt class="text-slate-500">Dispositivo</dt><dd>{{run.deviceId}}</dd>
+      <dt class="text-slate-500">Inicio</dt><dd>{{fecha run.startedAt}}</dd>
+      <dt class="text-slate-500">Fin</dt><dd>{{fecha run.endedAt}}</dd>
+      <dt class="text-slate-500">Mediciones</dt><dd class="num">{{totalMediciones}}</dd>
+      <dt class="text-slate-500">Mensajes perdidos</dt><dd class="num">{{perdidos}}</dd>
+      <dt class="text-slate-500">Config. al iniciar</dt><dd>versión {{run.configVersion}}</dd>
+    </dl>
+    <form id="form-editar" class="mt-4 grid gap-3 border-t border-slate-100 pt-4">
+      <div>
+        <label class="etiqueta" for="e-condition">Condición</label>
+        <select id="e-condition" name="condition" class="campo">
+          {{#each condiciones}}
+            <option value="{{valor}}" {{#if (eq ../run.condition valor)}}selected{{/if}}>{{texto}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="etiqueta" for="e-split">Uso</label>
+          <select id="e-split" name="split" class="campo">
+            <option value="evaluacion" {{#if (eq run.split 'evaluacion')}}selected{{/if}}>Evaluación</option>
+            <option value="entrenamiento" {{#if (eq run.split 'entrenamiento')}}selected{{/if}}>Entrenamiento</option>
+          </select>
+        </div>
+        <div>
+          <label class="etiqueta" for="e-origin">Origen</label>
+          <select id="e-origin" name="origin" class="campo">
+            {{#each (array 'normal' 'inducida' 'observada' 'falla-real')}}
+              <option value="{{this}}" {{#if (eq ../run.origin this)}}selected{{/if}}>{{this}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="etiqueta" for="e-source">Fuente</label>
+        <select id="e-source" name="source" class="campo">
+          {{#each (array 'real' 'simulada' 'reproduccion')}}
+            <option value="{{this}}" {{#if (eq ../run.source this)}}selected{{/if}}>{{this}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div>
+        <label class="etiqueta" for="e-notes">Notas</label>
+        <textarea id="e-notes" name="notes" rows="2" class="campo py-2" maxlength="500">{{run.notes}}</textarea>
+      </div>
+      <button class="btn btn-primario" type="submit">Guardar cambios</button>
+      <p id="editar-msg" class="min-h-5 text-xs text-slate-500"></p>
+    </form>
+  </section>
+
+  <section class="tarjeta lg:col-span-2">
+    <h2 class="titulo-tarjeta">Segmentos anómalos (verdad de referencia)</h2>
+    <table class="tabla">
+      <thead><tr><th>Condición</th><th class="num">Inicio (s)</th><th class="num">Fin (s)</th><th class="num">Duración</th><th></th></tr></thead>
+      <tbody>
+        {{#each run.segments}}
+          <tr>
+            <td>{{condicion}}</td>
+            <td class="num">{{segundosDesde inicio ../run.startedAt}}</td>
+            <td class="num">{{segundosDesde fin ../run.startedAt}}</td>
+            <td class="num">{{segundosDesde fin inicio}} s</td>
+            <td class="text-right"><button class="text-xs text-red-700 hover:underline" data-borrar-segmento="{{_id}}" type="button">Quitar</button></td>
+          </tr>
+        {{else}}
+          <tr><td colspan="5" class="py-4 text-center text-slate-400">Sin segmentos. En una corrida anómala, agrega cuándo se aplicó la condición.</td></tr>
+        {{/each}}
+      </tbody>
+    </table>
+    <form id="form-segmento" class="mt-3 flex flex-wrap items-end gap-2">
+      <div><label class="etiqueta" for="s-inicio">Inicio (s)</label><input id="s-inicio" name="inicioS" type="number" min="0" step="1" value="60" class="campo w-24" /></div>
+      <div><label class="etiqueta" for="s-fin">Fin (s)</label><input id="s-fin" name="finS" type="number" min="1" step="1" value="120" class="campo w-24" /></div>
+      <div>
+        <label class="etiqueta" for="s-condicion">Condición</label>
+        <select id="s-condicion" name="condicion" class="campo">
+          {{#each condiciones}}<option value="{{valor}}" {{#if (eq ../run.condition valor)}}selected{{/if}}>{{texto}}</option>{{/each}}
+        </select>
+      </div>
+      <button class="btn" type="submit">Agregar segmento</button>
+      <p id="segmento-msg" class="w-full min-h-5 text-xs text-slate-500"></p>
+    </form>
+  </section>
+</div>
+
+<section class="tarjeta mt-4">
+  <div class="mb-2 flex flex-wrap items-center gap-3">
+    <h2 class="titulo-tarjeta mb-0">Señales guardadas</h2>
+    <span class="text-xs text-slate-500">Franja roja = segmento anómalo. Debajo, lo que decidió cada detector en vivo.</span>
+  </div>
+  <div id="graficas" class="grid gap-4 md:grid-cols-2"><p class="text-slate-400">Cargando…</p></div>
+  <div class="mt-4">
+    <h3 class="mb-1 text-sm font-semibold text-slate-600">Decisiones de los detectores</h3>
+    <div id="tiras" class="space-y-1"></div>
+    <p class="mt-1 text-xs text-slate-500"><span class="inline-block h-2 w-4 bg-red-500"></span> anomalía · <span class="inline-block h-2 w-4 bg-emerald-400"></span> normal · <span class="inline-block h-2 w-4 bg-slate-300"></span> sin decisión</p>
+  </div>
+</section>
+
+<section class="tarjeta mt-4 overflow-x-auto">
+  <h2 class="titulo-tarjeta">Alertas registradas</h2>
+  <table class="tabla">
+    <thead><tr><th>Detector</th><th class="num">Inicio (s)</th><th class="num">Fin (s)</th><th>Variables</th><th class="num">Score máx.</th></tr></thead>
+    <tbody>
+      {{#each alertas}}
+        <tr>
+          <td>{{algorithm}}</td>
+          <td class="num">{{segundosDesde ts ../run.startedAt}}</td>
+          <td class="num">{{#if endedAt}}{{segundosDesde endedAt ../run.startedAt}}{{else}}—{{/if}}</td>
+          <td>{{lista variables}}</td>
+          <td class="num">{{numero maxScore 2}}</td>
+        </tr>
+      {{else}}
+        <tr><td colspan="5" class="py-4 text-center text-slate-400">Sin alertas en esta corrida</td></tr>
+      {{/each}}
+    </tbody>
+  </table>
+</section>
+
+<script type="application/json" id="datos-corrida">{{{json run}}}</script>
