@@ -121,7 +121,8 @@ const estado = {
   inicioCorrida: Date.now(),
   pwm: Math.min(255, Math.max(0, Number(args.pwm))),
   seq: 0,
-  temperatura: 23.5,
+  // empieza en régimen (como si la bomba llevara un rato funcionando)
+  temperatura: 23.5 + 1.5 * (Math.min(255, Math.max(0, Number(args.pwm))) / 255),
   ultimoTick: Date.now(),
 };
 

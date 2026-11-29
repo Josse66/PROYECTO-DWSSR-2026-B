@@ -22,7 +22,8 @@
     "clean:logs": "rm -rf ./logs/*.log",
     "sim": "node scripts/simulador.js",
     "reproducir": "node scripts/reproducir.js",
-    "exportar": "node scripts/exportar.js"
+    "exportar": "node scripts/exportar.js",
+    "evaluar": "node scripts/evaluar.js"
   },
   "repository": {
     "type": "git",
