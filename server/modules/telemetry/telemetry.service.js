@@ -1,4 +1,4 @@
-// Ingesta de mensajes MQTT: validar -> contar pérdidas ->
+// Ingesta de mensajes MQTT: validar -> contar pérdidas -> detectar ->
 // avisar en tiempo real (SSE) -> guardar en MongoDB.
 //
 // El aviso en tiempo real se manda ANTES de guardar, así el tablero no se
@@ -9,11 +9,14 @@ import { alRecibir, alCambiarConexion } from '../../lib/mqtt.js';
 import { emitir } from '../../lib/sse.js';
 import { validarTelemetria, validarEstado } from './telemetry.validation.js';
 import * as dispositivos from './devices.service.js';
+import { procesarEnVivo } from '../detection/detection.service.js';
 import Measurement from './measurement.model.js';
+import AnomalyEvent from './anomalyEvent.model.js';
 import DeviceEvent from './deviceEvent.model.js';
 import Run from './run.model.js';
 
 const conectado = () => mongoose.connection.readyState === 1;
+const alertasAbiertas = new Map(); // `${deviceId}:${algoritmo}` -> _id de AnomalyEvent
 const fuenteRevisada = new Set(); // runIds a los que ya se les asignó la fuente
 let noGuardados = 0;
 
@@ -35,13 +38,42 @@ function revisarFuente(medicion) {
   Run.updateOne({ runId: medicion.runId }, { source }).catch(() => {});
 }
 
-async function guardar(medicion) {
+async function guardar(medicion, detections, cambios) {
   if (!conectado()) {
     noGuardados += 1;
     if (noGuardados % 30 === 1) logger.warn(`🍃 MongoDB no conectado: ${noGuardados} sin guardar`);
     return;
   }
-  await Measurement.create(medicion);
+  const doc = await Measurement.create({
+    ...medicion,
+    detections: detections.map(({ motivo: _motivo, ...d }) => d),
+  });
+
+  await Promise.all(
+    cambios.map(async (c) => {
+      const clave = `${medicion.deviceId}:${c.algorithm}`;
+      if (c.tipo === 'inicio') {
+        const alerta = await AnomalyEvent.create({
+          deviceId: medicion.deviceId,
+          runId: medicion.runId,
+          ts: medicion.ts,
+          algorithm: c.algorithm,
+          params: detections.find((d) => d.algorithm === c.algorithm)?.params,
+          score: c.score,
+          maxScore: c.score,
+          variables: c.variables,
+          measurementId: doc.id,
+        });
+        alertasAbiertas.set(clave, alerta.id);
+      } else if (alertasAbiertas.has(clave)) {
+        await AnomalyEvent.updateOne(
+          { _id: alertasAbiertas.get(clave) },
+          { endedAt: medicion.ts, maxScore: c.maxScore },
+        );
+        alertasAbiertas.delete(clave);
+      }
+    }),
+  );
 }
 
 function procesarTelemetria(payload) {
@@ -73,6 +105,8 @@ function procesarTelemetria(payload) {
   }
   revisarFuente(medicion);
 
+  const { detections, cambios } = procesarEnVivo(medicion);
+
   emitir('telemetria', {
     deviceId: medicion.deviceId,
     runId: medicion.runId,
@@ -81,10 +115,27 @@ function procesarTelemetria(payload) {
     readings: medicion.readings,
     faults: medicion.faults,
     meta: medicion.meta,
-    detections: [],
+    detections: detections.map(({ algorithm, decision, score, variables, motivo }) => ({
+      algorithm,
+      decision,
+      score,
+      variables,
+      motivo,
+    })),
+  });
+  cambios.forEach((c) => {
+    emitir('alerta', {
+      tipo: c.tipo,
+      deviceId: medicion.deviceId,
+      runId: medicion.runId,
+      algorithm: c.algorithm,
+      variables: c.variables ?? [],
+      score: c.score ?? c.maxScore,
+      ts: medicion.ts,
+    });
   });
 
-  guardar(medicion).catch((err) =>
+  guardar(medicion, detections, cambios).catch((err) =>
     logger.error(`🍃 No se pudo guardar la medición: ${err.message}`),
   );
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Punto de entrada: MongoDB -> MQTT (ingesta) -> HTTP
+// Punto de entrada: MongoDB -> configuración de detección -> MQTT -> HTTP
 import http from 'node:http';
 import mongoose from 'mongoose';
 import app from '../app.js';
@@ -7,6 +7,7 @@ import logger from '../lib/winston.js';
 import connectMongo from '../lib/mongo.js';
 import { conectarMqtt, cerrarMqtt } from '../lib/mqtt.js';
 import iniciarIngesta from '../modules/telemetry/telemetry.service.js';
+import { cargarConfig } from '../modules/detection/detection.service.js';
 
 function normalizePort(val) {
   const port = parseInt(val, 10);
@@ -44,6 +45,7 @@ function onListening() {
 
 async function arrancar() {
   await connectMongo();
+  await cargarConfig();
   iniciarIngesta();
   conectarMqtt();
   server.listen(port);
