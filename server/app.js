@@ -6,7 +6,13 @@ import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
 import { fileURLToPath } from 'node:url';
 
-import { HomeRouter, diagRouter, RunsPagesRouter, RunsApiRouter } from '#routes/index.js';
+import {
+  HomeRouter,
+  diagRouter,
+  TelemetryRouter,
+  RunsPagesRouter,
+  RunsApiRouter,
+} from '#routes/index.js';
 import configureHandlebars from './lib/handlebars.js';
 import logger from './lib/winston.js';
 
@@ -39,6 +45,7 @@ logger.info('🛣️ Registrando rutas');
 app.use('/', HomeRouter);
 app.use('/corridas', RunsPagesRouter);
 // API
+app.use('/api', TelemetryRouter);
 app.use('/api/corridas', RunsApiRouter);
 if (process.env.NODE_ENV !== 'production') {
   app.use('/', diagRouter);
