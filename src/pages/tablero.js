@@ -126,7 +126,7 @@ function pintarAlertas() {
     estado.alertas.slice(0, 30).map(
       (a) =>
         `<li class="flex gap-2"><span class="num text-slate-400">${hora(a.ts)}</span>
-        <span class="chip ${a.tipo === 'fin' ? 'chip-ok' : 'chip-mal'}">${a.tipo === 'fin' ? 'fin' : 'inicio'}</span>
+        <span class="chip shrink-0 ${a.tipo === 'fin' ? 'chip-ok' : 'chip-mal'}">${a.tipo === 'fin' ? 'fin' : 'inicio'}</span>
         <span><b>${escapar(ALGORITMOS[a.algorithm]?.nombre ?? a.algorithm)}</b>
         ${a.variables?.length ? `· ${escapar(a.variables.join(', '))}` : ''}</span></li>`,
     ),
@@ -142,7 +142,7 @@ function pintarConexion() {
         e.type,
       );
       return `<li class="flex gap-2"><span class="num text-slate-400">${hora(e.ts)}</span>
-        <span class="chip ${malo ? 'chip-mal' : 'chip-ok'}">${escapar(e.type)}</span>
+        <span class="chip shrink-0 ${malo ? 'chip-mal' : 'chip-ok'}">${escapar(e.type)}</span>
         <span class="text-slate-600">${escapar(e.deviceId)} ${escapar(e.detail ?? '')}</span></li>`;
     }),
     'Sin eventos',
