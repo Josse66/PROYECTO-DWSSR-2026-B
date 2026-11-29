@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ConjuntoDetectores from '../server/modules/detection/conjunto.js';
 import CONFIG_POR_DEFECTO from '../server/modules/detection/config.default.js';
+import { calcularLimites, muestrasEnOperacion } from '../server/modules/detection/calibracion.js';
 
 // Generador determinista de ruido para que las pruebas siempre den lo mismo
 function azar(semilla) {
@@ -73,4 +74,11 @@ test('con la bomba apagada no se decide nada y al encender se ignora el arranque
   assert.equal(salida[5].umbral, 'sin-decision');
   assert.equal(salida[12].umbral, 'sin-decision'); // dentro del arranque
   assert.notEqual(salida[20].umbral, 'sin-decision');
+});
+
+test('la calibración ajusta los límites a los datos de entrenamiento', () => {
+  const operacion = muestrasEnOperacion(serie({ anomalia: false }), 5);
+  const { limites, estadisticas } = calcularLimites(operacion, 4);
+  assert.ok(limites.caudal.min > 2.5 && limites.caudal.max < 3.5);
+  assert.equal(estadisticas.caudal.n, 175);
 });

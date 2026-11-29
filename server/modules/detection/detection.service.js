@@ -1,10 +1,13 @@
-// Servicio de detección: configuración activa (versionada en MongoDB) y
-// detección en vivo por dispositivo.
+// Servicio de detección: configuración activa (versionada en MongoDB),
+// detección en vivo por dispositivo y calibración de umbrales.
 import mongoose from 'mongoose';
 import logger from '../../lib/winston.js';
 import CONFIG_POR_DEFECTO from './config.default.js';
 import DetectorConfig from './detectorConfig.model.js';
 import ConjuntoDetectores from './conjunto.js';
+import { calcularLimites, muestrasEnOperacion } from './calibracion.js';
+import Run from '../telemetry/run.model.js';
+import Measurement from '../telemetry/measurement.model.js';
 
 let configActiva = structuredClone(CONFIG_POR_DEFECTO);
 const enVivo = new Map(); // deviceId -> { runId, conjunto, abiertos: { algoritmo: alerta } }
@@ -108,4 +111,64 @@ export function procesarEnVivo(medicion) {
   });
 
   return { detections, cambios };
+}
+
+// Calibra los umbrales con las corridas de ENTRENAMIENTO finalizadas y guarda
+// una versión nueva de la configuración.
+export async function calibrar({ runIds, kSigma } = {}) {
+  if (!conectado()) throw Object.assign(new Error('MongoDB no está conectado'), { status: 503 });
+  const filtro = { split: 'entrenamiento', status: 'finalizada' };
+  if (Array.isArray(runIds) && runIds.length > 0) filtro.runId = { $in: runIds };
+  const corridas = await Run.find(filtro).lean();
+  if (corridas.length === 0) {
+    throw Object.assign(new Error('No hay corridas de entrenamiento finalizadas'), { status: 400 });
+  }
+
+  const k = Number(kSigma) || configActiva.calibracion?.kSigma || 4;
+  let todas = [];
+  // eslint-disable-next-line no-restricted-syntax
+  for (const corrida of corridas) {
+    // eslint-disable-next-line no-await-in-loop
+    const mediciones = await Measurement.find(
+      { runId: corrida.runId },
+      { readings: 1, meta: 1, ts: 1 },
+    )
+      .sort({ ts: 1 })
+      .lean();
+    const muestras = mediciones.map((m) => ({
+      pwm: m.meta?.pwm ?? null,
+      readings: Object.fromEntries(Object.entries(m.readings).map(([v, l]) => [v, l.value])),
+    }));
+    todas = todas.concat(muestrasEnOperacion(muestras, configActiva.arranque ?? 5));
+  }
+
+  const { limites, estadisticas } = calcularLimites(todas, k);
+  if (Object.keys(limites).length === 0) {
+    throw Object.assign(new Error('No hay suficientes muestras con la bomba encendida'), {
+      status: 400,
+    });
+  }
+
+  const ultima = await DetectorConfig.findOne().sort({ version: -1 }).lean();
+  const version = (ultima?.version ?? 0) + 1;
+  const nueva = {
+    ...structuredClone(configActiva),
+    version,
+    descripcion: `Umbrales calibrados (media ± ${k}σ) con ${corridas.length} corridas de entrenamiento`,
+    umbral: {
+      ...configActiva.umbral,
+      limites: { ...configActiva.umbral.limites, ...limites },
+    },
+    calibracion: { kSigma: k },
+    origen: {
+      runIds: corridas.map((c) => c.runId),
+      muestras: todas.length,
+      estadisticas,
+    },
+  };
+  await DetectorConfig.create(nueva);
+  configActiva = nueva;
+  enVivo.clear();
+  logger.info(`🧪 Nueva configuración de detección: versión ${version}`);
+  return nueva;
 }
