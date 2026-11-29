@@ -1,15 +1,2 @@
-// Importando los estilos de la pagina
+// Punto de entrada del front-end: carga los estilos de la aplicación
 import './styles/main.css';
-
-// Lógica para que el botón funcione interactivamente
-document.addEventListener('DOMContentLoaded', () => {
-  const btn = document.querySelector('button');
-  if (btn) {
-    btn.addEventListener('click', () => {
-      // eslint-disable-next-line no-console
-      console.log('Botón presionado');
-    });
-  }
-});
-
-console.warn('🎉 Vite ⚡+ EXPRESS 🚂 Working!!');

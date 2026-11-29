@@ -3,16 +3,28 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{{title}}</title>
+    <title>{{title}} · Monitor de bomba</title>
     <link rel="icon" href="/favicon_io/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon_io/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon_io/favicon-16x16.png" />
     <link rel="apple-touch-icon" href="/favicon_io/apple-touch-icon.png" />
     <link rel="manifest" href="/favicon_io/site.webmanifest" />
-    {{! Carga de scripts y estilos con el helper de Vite }}
     {{{viteAssets}}}
   </head>
-  <body>
-    {{{body}}}
+  <body class="min-h-screen bg-slate-50 text-slate-800" data-page="{{pagina}}">
+    <header class="bg-slate-900 text-white">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3">
+        <a href="/" class="text-lg font-semibold">💧 Monitor de bomba</a>
+        <nav class="flex gap-1 text-sm">
+          <a href="/" class="rounded-md px-3 py-1.5 {{#if (eq pagina 'tablero')}}bg-slate-700{{else}}hover:bg-slate-800{{/if}}">Tablero</a>
+          <a href="/corridas" class="rounded-md px-3 py-1.5 {{#if (eq pagina 'corridas')}}bg-slate-700{{else}}hover:bg-slate-800{{/if}}">Corridas</a>
+          <a href="/evaluacion" class="rounded-md px-3 py-1.5 {{#if (eq pagina 'evaluacion')}}bg-slate-700{{else}}hover:bg-slate-800{{/if}}">Evaluación</a>
+        </nav>
+        <span class="ml-auto text-xs text-slate-400">Proyecto final DWSSR · ITGAM</span>
+      </div>
+    </header>
+    <main class="mx-auto max-w-7xl px-4 py-6">
+      {{{body}}}
+    </main>
   </body>
 </html>

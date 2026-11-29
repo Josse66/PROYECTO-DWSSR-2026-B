@@ -1,3 +1,3 @@
 export default function getHomeViewModel() {
-  return { title: 'Awesome Title' };
+  return { title: 'Tablero en vivo', pagina: 'tablero' };
 }

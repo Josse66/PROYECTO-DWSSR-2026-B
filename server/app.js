@@ -20,7 +20,6 @@ import { fileURLToPath } from 'node:url';
 
 // Importan las rutas de la aplicacion
 import { HomeRouter, diagRouter } from '#routes/index.js';
-import UsersRouter from '#routes/users.js';
 //importando la funcion de configuracion de Hbs
 import configureHandlebars from './lib/handlebars.js';
 // Importando la configuracion de winston logger
@@ -61,7 +60,6 @@ app.use('/', HomeRouter);
 if (process.env.NODE_ENV !== 'production') {
   app.use('/', diagRouter);
 }
-app.use('/users', UsersRouter);
 
 // catch 404 and forward to error handler
 app.use((req, res, next) => {
