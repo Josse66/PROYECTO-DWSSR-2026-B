@@ -42,6 +42,8 @@ const CONFIG_POR_DEFECTO = {
     calentamiento: 30, // muestras para estimar media y sigma de referencia
     persistencia: 1,
   },
+  // Muestras que se ignoran justo después de encender la bomba (transitorio)
+  arranque: 5,
   calibracion: { kSigma: 4 },
 };
 
