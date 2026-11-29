@@ -12,6 +12,8 @@ import {
   TelemetryRouter,
   RunsPagesRouter,
   RunsApiRouter,
+  EvaluationPagesRouter,
+  EvaluationApiRouter,
 } from '#routes/index.js';
 import configureHandlebars from './lib/handlebars.js';
 import logger from './lib/winston.js';
@@ -44,9 +46,11 @@ logger.info('🛣️ Registrando rutas');
 // Páginas
 app.use('/', HomeRouter);
 app.use('/corridas', RunsPagesRouter);
+app.use('/evaluacion', EvaluationPagesRouter);
 // API
 app.use('/api', TelemetryRouter);
 app.use('/api/corridas', RunsApiRouter);
+app.use('/api', EvaluationApiRouter);
 if (process.env.NODE_ENV !== 'production') {
   app.use('/', diagRouter);
 }
