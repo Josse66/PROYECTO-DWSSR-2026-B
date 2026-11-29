@@ -439,15 +439,20 @@ void setup() {
   pinMode(PIN_CAUDAL, INPUT);  // el divisor ya fija el nivel; no usar pull-up interno
   attachInterrupt(digitalPinToInterrupt(PIN_CAUDAL), isrCaudal, FALLING);
 
-  calibrarCeroCorriente();
-
-  // Red, hora y broker
+  // Red y hora
   conectarWifi();
   configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
   unsigned long t0 = millis();
   while (!horaSincronizada() && millis() - t0 < 10000) delay(200);
   horaOk = horaSincronizada();
   Serial.printf("[ntp] %s\n", horaOk ? marcaDeTiempo().c_str() : "sin hora (se reintenta)");
+
+  // El cero del ACS712 se calibra con el WiFi ya encendido, porque el
+  // consumo del radio cambia ligeramente el voltaje y desplaza la lectura.
+  delay(500);
+  calibrarCeroCorriente();
+
+  // Broker
 
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setCallback(alRecibirMensaje);
