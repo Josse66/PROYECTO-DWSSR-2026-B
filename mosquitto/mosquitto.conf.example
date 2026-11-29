@@ -1,0 +1,11 @@
+# Configuración de Mosquitto para el proyecto (copiar como mi_config.conf
+# en la carpeta de instalación de Mosquitto).
+# Broker propio: escucha en la red local y exige usuario y contraseña.
+listener 1883 0.0.0.0
+allow_anonymous false
+password_file C:\Program Files\mosquitto\passwd
+
+# Los usuarios se crean con mosquitto_passwd (las contraseñas NO se suben al repo):
+#   mosquitto_passwd -c -b passwd bomba01 <contraseña>
+#   mosquitto_passwd -b passwd backend <contraseña>
+#   mosquitto_passwd -b passwd sim01 <contraseña>
