@@ -1,2 +1,143 @@
-<h1 class="mb-2 text-2xl font-semibold">Tablero en vivo</h1>
-<p class="text-slate-500">Aquí se mostrarán el estado de la bomba, las variables en tiempo real y las alertas.</p>
+<div class="mb-4 flex flex-wrap items-center gap-3">
+  <h1 class="text-2xl font-semibold">Tablero en vivo</h1>
+  <span id="estado-broker" class="chip chip-neutro">Broker: …</span>
+  <span id="estado-mongo" class="chip chip-neutro">MongoDB: …</span>
+  <span id="estado-config" class="chip chip-neutro">Detección: …</span>
+  <div class="ml-auto flex items-center gap-2">
+    <label for="dispositivo" class="text-sm text-slate-500">Dispositivo</label>
+    <select id="dispositivo" class="campo w-48">
+      {{#each dispositivos}}
+        <option value="{{deviceId}}">{{deviceId}}{{#if simulado}} (simulado){{/if}}</option>
+      {{else}}
+        <option value="">Esperando dispositivos…</option>
+      {{/each}}
+    </select>
+  </div>
+</div>
+
+<div class="grid gap-4 lg:grid-cols-3">
+  {{! Columna izquierda: dispositivo, control y corrida }}
+  <div class="flex flex-col gap-4">
+    <section class="tarjeta">
+      <h2 class="titulo-tarjeta">Dispositivo</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="disp-online" class="chip chip-neutro">Sin datos</span>
+        <span id="disp-fuente" class="chip chip-neutro hidden"></span>
+      </div>
+      <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+        <dt class="text-slate-500">PWM actual</dt><dd id="disp-pwm" class="num">—</dd>
+        <dt class="text-slate-500">Mensajes recibidos</dt><dd id="disp-recibidos" class="num">—</dd>
+        <dt class="text-slate-500">Mensajes perdidos</dt><dd id="disp-perdidos" class="num">—</dd>
+        <dt class="text-slate-500">Mensajes rechazados</dt><dd id="disp-invalidos" class="num">—</dd>
+        <dt class="text-slate-500">Señal WiFi</dt><dd id="disp-rssi" class="num">—</dd>
+        <dt class="text-slate-500">Último mensaje</dt><dd id="disp-ultimo" class="num">—</dd>
+      </dl>
+    </section>
+
+    <section class="tarjeta">
+      <h2 class="titulo-tarjeta">Control de la bomba</h2>
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-encender" class="btn btn-primario" type="button">Encender (255)</button>
+        <button id="btn-apagar" class="btn btn-peligro" type="button">Apagar</button>
+        <button id="btn-tare" class="btn" type="button" title="Solo con la bomba apagada">Calibrar cero de corriente</button>
+      </div>
+      <div class="mt-3 flex items-center gap-3">
+        <input id="pwm-rango" type="range" min="0" max="255" value="255" class="w-full" aria-label="PWM" />
+        <output id="pwm-valor" class="num w-10">255</output>
+        <button id="btn-pwm" class="btn" type="button">Aplicar</button>
+      </div>
+      <p id="control-msg" class="mt-2 min-h-5 text-xs text-slate-500"></p>
+    </section>
+
+    <section class="tarjeta" id="panel-corrida">
+      <h2 class="titulo-tarjeta">Corrida experimental</h2>
+      <form id="form-corrida" class="grid gap-3">
+        <div>
+          <label class="etiqueta" for="c-condicion">Condición</label>
+          <select id="c-condicion" name="condition" class="campo">
+            {{#each condiciones}}<option value="{{valor}}">{{texto}}</option>{{/each}}
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="etiqueta" for="c-split">Uso de los datos</label>
+            <select id="c-split" name="split" class="campo">
+              <option value="evaluacion">Evaluación</option>
+              <option value="entrenamiento">Entrenamiento</option>
+            </select>
+          </div>
+          <div>
+            <label class="etiqueta" for="c-origen">Origen</label>
+            <select id="c-origen" name="origin" class="campo">
+              <option value="">Automático</option>
+              <option value="inducida">Inducida</option>
+              <option value="observada">Observada</option>
+              <option value="falla-real">Falla real</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="etiqueta" for="c-notas">Notas</label>
+          <input id="c-notas" name="notes" class="campo" maxlength="500" placeholder="p. ej. válvula al 50%, agua a 22 °C" />
+        </div>
+        <button class="btn btn-primario" type="submit">▶ Iniciar corrida</button>
+      </form>
+
+      <div id="corrida-activa" class="hidden">
+        <p class="text-sm">
+          <a id="ca-enlace" href="#" class="font-semibold text-blue-700 hover:underline"></a>
+          <span id="ca-condicion" class="chip chip-neutro ml-1"></span>
+        </p>
+        <p class="mt-1 text-sm text-slate-500">Tiempo: <span id="ca-tiempo" class="num font-semibold text-slate-800">0 s</span></p>
+        <p id="ca-segmento" class="mt-1 text-sm text-slate-500"></p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button id="btn-seg-inicio" class="btn" type="button">⚠ Inicio de anomalía</button>
+          <button id="btn-seg-fin" class="btn" type="button">✔ Fin de anomalía</button>
+          <button id="btn-finalizar" class="btn btn-peligro" type="button">■ Finalizar corrida</button>
+        </div>
+      </div>
+      <p id="corrida-msg" class="mt-2 min-h-5 text-xs text-slate-500"></p>
+    </section>
+  </div>
+
+  {{! Columna derecha: variables, detectores y alertas }}
+  <div class="flex flex-col gap-4 lg:col-span-2">
+    <section class="grid gap-4 sm:grid-cols-2">
+      {{#each (array 'corriente' 'vibracion' 'temperatura' 'caudal')}}
+        <div class="tarjeta">
+          <div class="flex items-baseline justify-between">
+            <h2 class="titulo-tarjeta" id="nombre-{{this}}">{{this}}</h2>
+            <p class="num text-2xl font-semibold" id="valor-{{this}}">—</p>
+          </div>
+          <div class="relative h-32"><canvas id="grafica-{{this}}"></canvas></div>
+        </div>
+      {{/each}}
+    </section>
+
+    <section class="tarjeta">
+      <h2 class="titulo-tarjeta">Detectores</h2>
+      <div class="grid gap-3 sm:grid-cols-3" id="detectores">
+        {{#each (array 'umbral' 'mad' 'ewma')}}
+          <div class="rounded-lg border border-slate-200 p-3" id="det-{{this}}">
+            <p class="text-sm font-semibold" data-nombre></p>
+            <p class="mt-1"><span class="chip chip-neutro" data-estado>Sin datos</span></p>
+            <p class="mt-1 text-xs text-slate-500" data-detalle></p>
+          </div>
+        {{/each}}
+      </div>
+    </section>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <section class="tarjeta">
+        <h2 class="titulo-tarjeta">Alertas recientes</h2>
+        <ul id="lista-alertas" class="max-h-64 space-y-1 overflow-y-auto text-sm"><li class="text-slate-400">Sin alertas</li></ul>
+      </section>
+      <section class="tarjeta">
+        <h2 class="titulo-tarjeta">Conexión y mensajes rechazados</h2>
+        <ul id="lista-conexion" class="max-h-64 space-y-1 overflow-y-auto text-sm"><li class="text-slate-400">Sin eventos</li></ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="datos-iniciales">{{{json activas}}}</script>
