@@ -20,7 +20,9 @@
     "dev:vite": "vite --host",
     "dev:all": "concurrently \"npm run dev\" \"npm run dev:vite\"",
     "clean:logs": "rm -rf ./logs/*.log",
-    "sim": "node scripts/simulador.js"
+    "sim": "node scripts/simulador.js",
+    "reproducir": "node scripts/reproducir.js",
+    "exportar": "node scripts/exportar.js"
   },
   "repository": {
     "type": "git",
