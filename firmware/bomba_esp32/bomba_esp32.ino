@@ -46,7 +46,8 @@ PubSubClient mqtt(wifiClient);
 OneWire oneWire(PIN_TEMP);
 DallasTemperature ds18b20(&oneWire);
 
-const uint8_t MPU_ADDR = 0x68;
+uint8_t MPU_ADDR = 0x68;  // 0x68 (AD0 a GND) o 0x69 (AD0 a 3.3 V); se detecta solo
+unsigned long ultimoIntentoMpu = 0;
 const float GRAVEDAD = 9.80665f;
 const float MPU_LSB_POR_G = 16384.0f;  // rango +-2 g
 
@@ -110,7 +111,31 @@ bool mpuEscribir(uint8_t reg, uint8_t valor) {
   return Wire.endTransmission() == 0;
 }
 
+// Busca dispositivos en el bus I2C e imprime lo que encuentra (diagnóstico)
+void escanearI2C() {
+  int encontrados = 0;
+  Serial.print("[i2c] dispositivos:");
+  for (uint8_t dir = 1; dir < 127; dir++) {
+    Wire.beginTransmission(dir);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf(" 0x%02X", dir);
+      encontrados++;
+    }
+  }
+  if (encontrados == 0) Serial.print(" ninguno (revisa SDA->21, SCL->22, VCC 3.3 V, GND)");
+  Serial.println();
+}
+
+bool mpuResponde(uint8_t dir) {
+  Wire.beginTransmission(dir);
+  return Wire.endTransmission() == 0;
+}
+
 bool mpuIniciar() {
+  if (mpuResponde(0x68)) MPU_ADDR = 0x68;
+  else if (mpuResponde(0x69)) MPU_ADDR = 0x69;
+  else return false;
+
   if (!mpuEscribir(0x6B, 0x00)) return false;  // PWR_MGMT_1: despertar
   delay(50);
   mpuEscribir(0x1C, 0x00);  // ACCEL_CONFIG: +-2 g
@@ -120,8 +145,19 @@ bool mpuIniciar() {
   if (Wire.endTransmission(false) != 0) return false;
   Wire.requestFrom(MPU_ADDR, (uint8_t)1);
   uint8_t id = Wire.available() ? Wire.read() : 0;
-  Serial.printf("[mpu] WHO_AM_I = 0x%02X\n", id);  // 0x68 original; clones: 0x70, 0x72, 0x98
+  // 0x68 original; clones: 0x70, 0x72, 0x98
+  Serial.printf("[mpu] encontrado en 0x%02X, WHO_AM_I = 0x%02X\n", MPU_ADDR, id);
   return true;
+}
+
+// Si el MPU no respondió al arrancar, se reintenta cada 5 s
+// (así se pueden revisar los cables sin volver a subir el código)
+void vigilarMpu() {
+  if (mpuOk || millis() - ultimoIntentoMpu < 5000) return;
+  ultimoIntentoMpu = millis();
+  escanearI2C();
+  mpuOk = mpuIniciar();
+  Serial.printf("[mpu] %s\n", mpuOk ? "ok" : "sigue sin responder");
 }
 
 // Lee la aceleración en m/s2. Devuelve false si el sensor no responde.
@@ -426,8 +462,10 @@ void setup() {
   analogSetPinAttenuation(PIN_CORRIENTE, ADC_11db);  // rango hasta ~3.1 V
   Wire.begin(PIN_SDA, PIN_SCL);
   Wire.setClock(400000);
+  escanearI2C();
   mpuOk = mpuIniciar();
-  Serial.printf("[mpu] %s\n", mpuOk ? "ok" : "NO RESPONDE (revisa SDA/SCL/VCC)");
+  Serial.printf("[mpu] %s\n", mpuOk ? "ok" : "NO RESPONDE (revisa SDA/SCL/VCC); se reintenta cada 5 s");
+  ultimoIntentoMpu = millis();
 
   ds18b20.begin();
   ds18b20.setResolution(12);
@@ -477,6 +515,7 @@ void loop() {
   if (millis() - inicioVentanaMs >= PERIODO_PUBLICACION_MS) cerrarVentanaYPublicar();
 
   vigilarTemperatura();
+  vigilarMpu();
   vigilarWifi();
   vigilarMqtt();
   vigilarFailsafe();
