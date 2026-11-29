@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Punto de entrada: MongoDB -> MQTT -> HTTP
+// Punto de entrada: MongoDB -> MQTT (ingesta) -> HTTP
 import http from 'node:http';
+import mongoose from 'mongoose';
 import app from '../app.js';
 import logger from '../lib/winston.js';
 import connectMongo from '../lib/mongo.js';
-import { conectarMqtt } from '../lib/mqtt.js';
+import { conectarMqtt, cerrarMqtt } from '../lib/mqtt.js';
+import iniciarIngesta from '../modules/telemetry/telemetry.service.js';
 
 function normalizePort(val) {
   const port = parseInt(val, 10);
@@ -42,10 +44,22 @@ function onListening() {
 
 async function arrancar() {
   await connectMongo();
+  iniciarIngesta();
   conectarMqtt();
   server.listen(port);
   server.on('error', onError);
   server.on('listening', onListening);
 }
+
+// Cierre ordenado con Ctrl+C
+async function cerrar() {
+  logger.info('👋 Cerrando servidor...');
+  server.close();
+  await cerrarMqtt();
+  await mongoose.disconnect();
+  process.exit(0);
+}
+process.on('SIGINT', cerrar);
+process.on('SIGTERM', cerrar);
 
 arrancar();

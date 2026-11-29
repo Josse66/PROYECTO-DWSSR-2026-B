@@ -11,11 +11,19 @@ const TEMAS = ['motor/+/telemetria', 'motor/+/estado'];
 
 let cliente = null;
 const manejadores = [];
+const oyentesConexion = [];
 const estadoConexion = { conectado: false, desde: null, reconexiones: 0, url: URL };
 
 export function alRecibir(manejador) {
   manejadores.push(manejador);
 }
+
+// fn(conectado: boolean) se llama cada vez que cambia la conexión con el broker
+export function alCambiarConexion(fn) {
+  oyentesConexion.push(fn);
+}
+
+const avisarConexion = (conectado) => oyentesConexion.forEach((fn) => fn(conectado));
 
 export function estadoBroker() {
   return { ...estadoConexion };
@@ -36,6 +44,7 @@ export function conectarMqtt() {
     estadoConexion.conectado = true;
     estadoConexion.desde = new Date();
     logger.info(`📶 MQTT conectado a ${URL}`);
+    avisarConexion(true);
     cliente.subscribe(TEMAS, { qos: 1 }, (err) => {
       if (err) logger.error(`📶 No se pudo suscribir: ${err.message}`);
       else logger.info(`📶 Suscrito a ${TEMAS.join(', ')}`);
@@ -47,6 +56,7 @@ export function conectarMqtt() {
   });
   cliente.on('offline', () => {
     estadoConexion.conectado = false;
+    avisarConexion(false);
     logger.warn('📶 Broker MQTT fuera de línea');
   });
   cliente.on('error', (err) => logger.error(`📶 Error MQTT: ${err.message}`));
