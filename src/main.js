@@ -4,6 +4,7 @@ import './styles/main.css';
 const paginas = {
   tablero: () => import('./pages/tablero.js'),
   corrida: () => import('./pages/corrida.js'),
+  evaluacion: () => import('./pages/evaluacion.js'),
 };
 
 const pagina = document.body.dataset.page;

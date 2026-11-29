@@ -1,0 +1,67 @@
+<h1 class="mb-1 text-2xl font-semibold">Evaluación de los detectores</h1>
+<p class="mb-4 max-w-3xl text-sm text-slate-500">
+  Se usan solo las corridas de <b>evaluación</b> finalizadas. Los tres detectores se vuelven a
+  ejecutar sobre los datos guardados con la versión de configuración elegida, y se comparan contra
+  los segmentos etiquetados. Las corridas de <b>entrenamiento</b> solo sirven para calibrar los umbrales.
+</p>
+
+<div class="grid gap-4 lg:grid-cols-3">
+  <section class="tarjeta lg:col-span-2">
+    <h2 class="titulo-tarjeta">Calcular métricas</h2>
+    <form id="form-eval" class="flex flex-wrap items-end gap-3">
+      <div>
+        <label class="etiqueta" for="ev-fuente">Fuente de datos</label>
+        <select id="ev-fuente" name="fuente" class="campo">
+          <option value="real">Reales (ESP32)</option>
+          <option value="simulada">Simuladas</option>
+          <option value="reproduccion">Reproducción</option>
+          <option value="todas">Todas</option>
+        </select>
+      </div>
+      <div>
+        <label class="etiqueta" for="ev-version">Versión de configuración</label>
+        <select id="ev-version" name="version" class="campo">
+          {{#each versiones}}
+            <option value="{{version}}" {{#if (eq version ../activa)}}selected{{/if}}>v{{version}} — {{descripcion}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div>
+        <label class="etiqueta" for="ev-tol">Tolerancia tras el segmento (s)</label>
+        <input id="ev-tol" name="tolerancia" type="number" min="0" max="60" value="5" class="campo w-28" />
+      </div>
+      <button class="btn btn-primario" type="submit">Calcular</button>
+      <button id="btn-exportar" class="btn" type="button" disabled>Descargar JSON</button>
+    </form>
+    <p id="eval-msg" class="mt-2 min-h-5 text-sm text-slate-500"></p>
+  </section>
+
+  <section class="tarjeta">
+    <h2 class="titulo-tarjeta">Calibrar umbrales</h2>
+    <p class="text-sm text-slate-500">Calcula los límites fijos (media ± kσ) con las corridas de entrenamiento y crea una versión nueva. MAD y EWMA no cambian.</p>
+    <div class="mt-3 flex items-end gap-2">
+      <div><label class="etiqueta" for="k-sigma">k (sigmas)</label><input id="k-sigma" type="number" min="1" max="10" step="0.5" value="4" class="campo w-24" /></div>
+      <button id="btn-calibrar" class="btn" type="button">Calibrar</button>
+    </div>
+    <p id="calibrar-msg" class="mt-2 min-h-5 text-sm text-slate-500"></p>
+  </section>
+</div>
+
+<div id="resultados" class="mt-4 space-y-4"></div>
+
+<section class="tarjeta mt-4 overflow-x-auto">
+  <h2 class="titulo-tarjeta">Versiones de configuración</h2>
+  <table class="tabla">
+    <thead><tr><th>Versión</th><th>Descripción</th><th>Fecha</th><th class="num">Corridas usadas</th></tr></thead>
+    <tbody>
+      {{#each versiones}}
+        <tr>
+          <td>v{{version}}{{#if (eq version ../activa)}} <span class="chip chip-ok">activa</span>{{/if}}</td>
+          <td>{{descripcion}}</td>
+          <td>{{fecha fecha}}</td>
+          <td class="num">{{corridas}}</td>
+        </tr>
+      {{/each}}
+    </tbody>
+  </table>
+</section>
