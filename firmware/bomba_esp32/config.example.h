@@ -7,6 +7,12 @@
 // =====================================================================
 #pragma once
 
+// ---------- Forma de conexión ----------
+// 1 = por cable USB (recomendado): en la laptop corre "npm run puente".
+//     Con este modo los datos de WiFi y del broker de abajo NO se usan.
+// 0 = por WiFi: el ESP32 se conecta directo al broker MQTT.
+#define MODO_USB 1
+
 // ---------- Red WiFi (2.4 GHz; el ESP32 no se conecta a 5 GHz) ----------
 #define WIFI_SSID "NOMBRE_DE_TU_WIFI"
 #define WIFI_PASS "CONTRASENA_DE_TU_WIFI"

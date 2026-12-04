@@ -6,6 +6,12 @@
 //  caudal (YF-S201); publica un mensaje JSON por segundo por MQTT y
 //  recibe órdenes para encender, apagar o regular la bomba (PWM).
 //
+//  Dos formas de conexión (se elige con MODO_USB en config.h):
+//    MODO_USB 1 -> por el cable USB: el ESP32 escribe cada mensaje por el
+//                  puerto serie y el "puente serial" de la laptop
+//                  (npm run puente) lo publica en Mosquitto. No usa WiFi.
+//    MODO_USB 0 -> por WiFi: el ESP32 publica directo en el broker MQTT.
+//
 //  Temas MQTT (<id> = DEVICE_ID):
 //    motor/<id>/telemetria  -> publica  1 mensaje por segundo
 //    motor/<id>/estado      -> publica  online/offline (retenido + LWT)
@@ -28,7 +34,13 @@
 
 #include "config.h"  // copia config.example.h como config.h
 
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.1.0"
+
+// Si un config.h viejo no define MODO_USB, se usa WiFi como antes
+#ifndef MODO_USB
+#define MODO_USB 0
+#endif
+const bool modoUsb = (MODO_USB == 1);
 
 // ---------------------------------------------------------------------
 // Temas MQTT
@@ -62,6 +74,7 @@ bool horaOk = false;
 unsigned long ultimoBrokerOk = 0;
 unsigned long ultimoIntentoMqtt = 0;
 unsigned long ultimoIntentoWifi = 0;
+unsigned long ultimoContactoPuente = 0;  // modo USB: último mensaje recibido del puente
 
 // Acumuladores de la ventana de 1 s (muestreo a 500 Hz)
 uint32_t nMuestras = 0;
@@ -251,13 +264,37 @@ void publicarEstado(bool online) {
   if (online) {
     doc["pwm"] = pwmActual;
     doc["runId"] = runId;
-    doc["ip"] = WiFi.localIP().toString();
+    doc["ip"] = modoUsb ? String("usb") : WiFi.localIP().toString();
     doc["fw"] = FW_VERSION;
     if (horaOk) doc["ts"] = marcaDeTiempo();
   }
   char buf[256];
   size_t len = serializeJson(doc, buf, sizeof(buf));
-  mqtt.publish(T_ESTADO.c_str(), (const uint8_t *)buf, len, true);
+  if (modoUsb) {
+    Serial.print("@E ");  // el puente lo publica en motor/<id>/estado
+    Serial.write((const uint8_t *)buf, len);
+    Serial.println();
+  } else {
+    mqtt.publish(T_ESTADO.c_str(), (const uint8_t *)buf, len, true);
+  }
+}
+
+// Órdenes que llegan por MQTT (modo WiFi) o por el puente serial (modo USB)
+void procesarCorrida(JsonDocument &doc, bool vacio) {
+  const char *nuevo = vacio ? nullptr : doc["runId"].as<const char *>();
+  runId = (nuevo && strlen(nuevo) > 0) ? String(nuevo) : String("sin-corrida");
+  Serial.printf("[corrida] runId = %s\n", runId.c_str());
+  publicarEstado(true);
+}
+
+void procesarControl(JsonDocument &doc) {
+  if (!doc["pwm"].isNull()) {
+    fijarBomba(doc["pwm"].as<int>());
+  }
+  const char *cmd = doc["cmd"].as<const char *>();
+  if (cmd && strcmp(cmd, "stop") == 0) fijarBomba(0);
+  if (cmd && strcmp(cmd, "tare") == 0) calibrarCeroCorriente();
+  publicarEstado(true);
 }
 
 void alRecibirMensaje(char *topic, byte *payload, unsigned int length) {
@@ -272,23 +309,8 @@ void alRecibirMensaje(char *topic, byte *payload, unsigned int length) {
     }
   }
 
-  if (tema == T_CORRIDA) {
-    const char *nuevo = vacio ? nullptr : doc["runId"].as<const char *>();
-    runId = (nuevo && strlen(nuevo) > 0) ? String(nuevo) : String("sin-corrida");
-    Serial.printf("[corrida] runId = %s\n", runId.c_str());
-    publicarEstado(true);
-    return;
-  }
-
-  if (tema == T_CONTROL) {
-    if (!doc["pwm"].isNull()) {
-      fijarBomba(doc["pwm"].as<int>());
-    }
-    const char *cmd = doc["cmd"].as<const char *>();
-    if (cmd && strcmp(cmd, "stop") == 0) fijarBomba(0);
-    if (cmd && strcmp(cmd, "tare") == 0) calibrarCeroCorriente();
-    publicarEstado(true);
-  }
+  if (tema == T_CORRIDA) procesarCorrida(doc, vacio);
+  else if (tema == T_CONTROL) procesarControl(doc);
 }
 
 void vigilarMqtt() {
@@ -318,10 +340,15 @@ void vigilarMqtt() {
   }
 }
 
-// Seguridad: sin broker por mucho tiempo y con la bomba encendida -> apagar
+// Seguridad: si se pierde la comunicación (broker en WiFi, puente en USB)
+// por mucho tiempo con la bomba encendida, el ESP32 la apaga solo
 void vigilarFailsafe() {
-  if (pwmActual > 0 && !mqtt.connected() && millis() - ultimoBrokerOk > FAILSAFE_SIN_BROKER_MS) {
-    Serial.println("[seguridad] sin broker demasiado tiempo: bomba apagada");
+  if (pwmActual == 0) return;
+  bool perdido = modoUsb ? (millis() - ultimoContactoPuente > FAILSAFE_SIN_BROKER_MS)
+                         : (!mqtt.connected() && millis() - ultimoBrokerOk > FAILSAFE_SIN_BROKER_MS);
+  if (perdido) {
+    Serial.println(modoUsb ? "[seguridad] sin el puente USB demasiado tiempo: bomba apagada"
+                           : "[seguridad] sin broker demasiado tiempo: bomba apagada");
     fijarBomba(0);
   }
 }
@@ -408,23 +435,34 @@ void cerrarVentanaYPublicar() {
   if (tempOk && !isnan(ultimaTemperatura)) agregarLectura(lecturas, "temperatura", ultimaTemperatura, "C", 2);
   else fallas.add("temperatura");
   agregarLectura(lecturas, "caudal", caudal, "L/min", 3);
-  if (!horaOk) fallas.add("ntp");
+  // En modo USB el puente pone la hora de la laptop
+  if (!horaOk && !modoUsb) fallas.add("ntp");
   if (fallas.size() == 0) doc.remove("faults");
 
   JsonObject meta = doc["meta"].to<JsonObject>();
   meta["pwm"] = pwmActual;
   meta["n"] = nMuestras;
-  meta["rssi"] = WiFi.RSSI();
+  if (modoUsb) meta["via"] = "usb";
+  else meta["rssi"] = WiFi.RSSI();
   meta["uptime"] = ahora / 1000;
   meta["fw"] = FW_VERSION;
 
   char buf[512];
   size_t len = serializeJson(doc, buf, sizeof(buf));
-  bool enviado = mqtt.connected() && mqtt.publish(T_TELEMETRIA.c_str(), (const uint8_t *)buf, len, false);
+  bool enviado;
+  if (modoUsb) {
+    Serial.print("@T ");  // el puente lo publica en motor/<id>/telemetria
+    Serial.write((const uint8_t *)buf, len);
+    Serial.println();
+    enviado = millis() - ultimoContactoPuente < 15000;  // ¿el puente está escuchando?
+  } else {
+    enviado = mqtt.connected() && mqtt.publish(T_TELEMETRIA.c_str(), (const uint8_t *)buf, len, false);
+  }
 
   Serial.printf("#%lu %s | I=%.3f A  vib=%.4f m/s2  T=%.2f C  Q=%.3f L/min  pwm=%d  n=%lu  %s\n",
                 (unsigned long)seq, runId.c_str(), corriente, vibracion, ultimaTemperatura, caudal,
-                pwmActual, (unsigned long)nMuestras, enviado ? "MQTT ok" : "SIN ENVIO");
+                pwmActual, (unsigned long)nMuestras,
+                enviado ? (modoUsb ? "USB ok" : "MQTT ok") : (modoUsb ? "SIN PUENTE" : "SIN ENVIO"));
 
   // Reiniciar acumuladores
   nMuestras = 0; sumaCorrienteMv = 0;
@@ -432,19 +470,53 @@ void cerrarVentanaYPublicar() {
 }
 
 // ---------------------------------------------------------------------
-// Comandos por el Monitor Serie (115200 baudios), para probar sin backend
-//   p200  -> PWM a 200      s -> apagar bomba      t -> calibrar cero
+// Entrada por el puerto serie (115200 baudios)
+//  - Del puente (modo USB):  @R {"runId":...}   @C {"pwm":200}   @H (latido)
+//  - A mano, desde el Monitor Serie del Arduino IDE, para probar sin backend:
+//      p200 -> PWM a 200      s -> apagar bomba      t -> calibrar cero
+// Se lee sin bloquear: los caracteres se juntan hasta el fin de línea.
 // ---------------------------------------------------------------------
-void leerSerial() {
-  if (!Serial.available()) return;
-  String linea = Serial.readStringUntil('\n');
+String lineaSerial;
+
+void procesarLineaSerial(String linea) {
   linea.trim();
   if (linea.length() == 0) return;
+
+  if (linea.charAt(0) == '@') {
+    ultimoContactoPuente = millis();
+    if (linea.length() < 2) return;
+    char tipo = linea.charAt(1);
+    if (tipo == 'H') return;  // latido: solo confirma que el puente sigue ahí
+    String json = linea.substring(2);
+    json.trim();
+    JsonDocument doc;
+    bool vacio = json.length() == 0;
+    if (!vacio && deserializeJson(doc, json.c_str())) {
+      Serial.println("[usb] JSON invalido del puente");
+      return;
+    }
+    if (tipo == 'R') procesarCorrida(doc, vacio);
+    else if (tipo == 'C') procesarControl(doc);
+    return;
+  }
+
   char c = linea.charAt(0);
   if (c == 'p') fijarBomba(linea.substring(1).toInt());
   else if (c == 's') fijarBomba(0);
   else if (c == 't') calibrarCeroCorriente();
   else Serial.println("Comandos: p<0-255>  s  t");
+}
+
+void leerSerial() {
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n') {
+      procesarLineaSerial(lineaSerial);
+      lineaSerial = "";
+    } else if (c != '\r' && lineaSerial.length() < 400) {
+      lineaSerial += c;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -477,6 +549,18 @@ void setup() {
   pinMode(PIN_CAUDAL, INPUT);  // el divisor ya fija el nivel; no usar pull-up interno
   attachInterrupt(digitalPinToInterrupt(PIN_CAUDAL), isrCaudal, FALLING);
 
+  if (modoUsb) {
+    // Modo cable: sin WiFi (menos consumo y menos ruido en el ACS712)
+    WiFi.mode(WIFI_OFF);
+    Serial.println("[usb] modo cable: los datos salen por este puerto hacia el puente");
+    calibrarCeroCorriente();
+    ultimoContactoPuente = millis();
+    publicarEstado(true);
+    inicioVentanaMs = millis();
+    ultimaMuestraUs = micros();
+    return;
+  }
+
   // Red y hora
   conectarWifi();
   configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
@@ -491,7 +575,6 @@ void setup() {
   calibrarCeroCorriente();
 
   // Broker
-
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setCallback(alRecibirMensaje);
   mqtt.setBufferSize(768);
@@ -516,8 +599,10 @@ void loop() {
 
   vigilarTemperatura();
   vigilarMpu();
-  vigilarWifi();
-  vigilarMqtt();
+  if (!modoUsb) {
+    vigilarWifi();
+    vigilarMqtt();
+  }
   vigilarFailsafe();
   leerSerial();
 }
