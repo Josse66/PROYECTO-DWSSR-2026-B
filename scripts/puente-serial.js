@@ -68,6 +68,7 @@ if (args.listar) {
   process.exit(0);
 }
 
+const REINTENTO_MS = 1000; // al conectar el cable, el puerto se detecta en ~1 s
 let deviceId = args.dispositivo;
 const tema = (tipo, id = deviceId) => `motor/${id}/${tipo}`;
 const ultimoRecibido = {}; // tema -> último mensaje de corrida/control, para reenviarlo al reconectar
@@ -174,8 +175,8 @@ function procesarLinea(lineaCruda) {
 async function abrirPuerto() {
   const ruta = args.puerto || (await buscarPuerto());
   if (!ruta) {
-    console.warn('🔎 No encuentro el ESP32. Conéctalo por USB (reintento en 3 s)…');
-    setTimeout(abrirPuerto, 3000);
+    console.warn('🔎 No encuentro el ESP32. Conéctalo por USB (reintento en 1 s)…');
+    setTimeout(abrirPuerto, REINTENTO_MS);
     return;
   }
 
@@ -187,9 +188,9 @@ async function abrirPuerto() {
     if (err) {
       console.warn(`⚠️  No se pudo abrir ${ruta}: ${err.message}`);
       console.warn(
-        '   ¿Está abierto el Monitor Serie del Arduino IDE? Ciérralo. Reintento en 3 s…',
+        '   ¿Está abierto el Monitor Serie del Arduino IDE? Ciérralo. Reintento en 1 s…',
       );
-      setTimeout(abrirPuerto, 3000);
+      setTimeout(abrirPuerto, REINTENTO_MS);
       return;
     }
     // Soltar DTR/RTS para que la placa no se quede en reinicio o en modo de carga
@@ -206,7 +207,7 @@ async function abrirPuerto() {
     console.warn('🔌 Se desconectó el cable del ESP32: dispositivo fuera de línea');
     clearInterval(latido);
     publicarEstadoOffline();
-    setTimeout(abrirPuerto, 3000);
+    setTimeout(abrirPuerto, REINTENTO_MS);
   });
   puerto.on('error', (err) => console.warn(`⚠️  Puerto serie: ${err.message}`));
 }
