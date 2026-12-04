@@ -34,7 +34,7 @@
 
 #include "config.h"  // copia config.example.h como config.h
 
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.2.0"
 
 // Si un config.h viejo no define MODO_USB, se usa WiFi como antes
 #ifndef MODO_USB
@@ -60,6 +60,8 @@ DallasTemperature ds18b20(&oneWire);
 
 uint8_t MPU_ADDR = 0x68;  // 0x68 (AD0 a GND) o 0x69 (AD0 a 3.3 V); se detecta solo
 unsigned long ultimoIntentoMpu = 0;
+uint8_t fallasMpuSeguidas = 0;  // lecturas fallidas seguidas del MPU6050
+const unsigned long REINTENTO_MPU_MS = 30000;  // buscar el MPU otra vez cada 30 s
 const float GRAVEDAD = 9.80665f;
 const float MPU_LSB_POR_G = 16384.0f;  // rango +-2 g
 
@@ -165,12 +167,14 @@ bool mpuIniciar() {
 
 // Si el MPU no respondió al arrancar, se reintenta cada 5 s
 // (así se pueden revisar los cables sin volver a subir el código)
+// Solo prueba las 2 direcciones posibles (no las 126 del escaneo completo),
+// para no detener el muestreo si el bus I2C está mal conectado.
 void vigilarMpu() {
-  if (mpuOk || millis() - ultimoIntentoMpu < 5000) return;
+  if (mpuOk || millis() - ultimoIntentoMpu < REINTENTO_MPU_MS) return;
   ultimoIntentoMpu = millis();
-  escanearI2C();
   mpuOk = mpuIniciar();
-  Serial.printf("[mpu] %s\n", mpuOk ? "ok" : "sigue sin responder");
+  fallasMpuSeguidas = 0;
+  Serial.printf("[mpu] %s\n", mpuOk ? "ok" : "sigue sin responder (siguiente intento en 30 s)");
 }
 
 // Lee la aceleración en m/s2. Devuelve false si el sensor no responde.
@@ -361,7 +365,16 @@ void tomarMuestra() {
   nMuestras++;
 
   float ax, ay, az;
-  if (mpuOk && mpuLeer(ax, ay, az)) {
+  if (mpuOk && !mpuLeer(ax, ay, az)) {
+    // Si el MPU deja de responder (cable flojo), se suspende para no frenar el
+    // muestreo de los demás sensores; se vuelve a buscar cada 30 s.
+    if (++fallasMpuSeguidas >= 10) {
+      mpuOk = false;
+      ultimoIntentoMpu = millis();
+      Serial.println("[mpu] dejo de responder; se suspende y se reintenta en 30 s");
+    }
+  } else if (mpuOk) {
+    fallasMpuSeguidas = 0;
     sumAx += ax; sumAy += ay; sumAz += az;
     sumAx2 += ax * ax; sumAy2 += ay * ay; sumAz2 += az * az;
     nVib++;
@@ -534,9 +547,10 @@ void setup() {
   analogSetPinAttenuation(PIN_CORRIENTE, ADC_11db);  // rango hasta ~3.1 V
   Wire.begin(PIN_SDA, PIN_SCL);
   Wire.setClock(400000);
-  escanearI2C();
+  Wire.setTimeOut(5);  // ms: con el bus mal conectado, cada intento se rinde rápido
+  escanearI2C();       // escaneo completo solo al arrancar (diagnóstico)
   mpuOk = mpuIniciar();
-  Serial.printf("[mpu] %s\n", mpuOk ? "ok" : "NO RESPONDE (revisa SDA/SCL/VCC); se reintenta cada 5 s");
+  Serial.printf("[mpu] %s\n", mpuOk ? "ok" : "NO RESPONDE (revisa SDA/SCL/VCC); se reintenta cada 30 s");
   ultimoIntentoMpu = millis();
 
   ds18b20.begin();
