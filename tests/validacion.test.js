@@ -48,9 +48,21 @@ test('rechaza seq negativo y fecha inválida', () => {
   assert.equal(r.ok, false);
 });
 
-test('rechaza valores fuera del rango físico', () => {
+test('un valor fuera del rango físico se descarta sin perder el resto del mensaje', () => {
   const malo = structuredClone(valido);
   malo.readings.temperatura.value = 300;
+  const r = validarTelemetria(JSON.stringify(malo), ahora);
+  assert.equal(r.ok, true);
+  assert.equal(r.valor.readings.temperatura, undefined);
+  assert.equal(r.valor.readings.caudal.value, 3.0);
+  assert.ok(r.valor.faults.includes('temperatura-fuera-de-rango'));
+});
+
+test('rechaza el mensaje si ninguna lectura es válida', () => {
+  const malo = structuredClone(valido);
+  Object.values(malo.readings).forEach((l) => {
+    l.value = 9999; // eslint-disable-line no-param-reassign
+  });
   assert.equal(validarTelemetria(JSON.stringify(malo), ahora).ok, false);
 });
 
