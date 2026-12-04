@@ -49,7 +49,10 @@ function pintarDispositivo() {
   $('disp-recibidos').textContent = d.recibidos ?? 0;
   $('disp-perdidos').textContent = d.perdidos ?? 0;
   $('disp-invalidos').textContent = d.invalidos ?? 0;
-  $('disp-rssi').textContent = Number.isFinite(d.rssi) ? `${d.rssi} dBm` : '—';
+  let conexion = '—';
+  if (d.via === 'usb') conexion = 'Cable USB';
+  else if (Number.isFinite(d.rssi)) conexion = `WiFi ${d.rssi} dBm`;
+  $('disp-rssi').textContent = conexion;
   $('disp-ultimo').textContent = d.ultimoMensaje ? hora(d.ultimoMensaje) : '—';
 }
 
@@ -202,6 +205,7 @@ function conectarEventos() {
     d.ultimoMensaje = m.ts;
     d.pwm = m.meta?.pwm ?? d.pwm;
     d.rssi = m.meta?.rssi ?? d.rssi;
+    d.via = m.meta?.via ?? d.via;
     d.simulado = m.meta?.simulado;
     d.reproduccion = m.meta?.reproduccion;
     d.recibidos = (d.recibidos ?? 0) + 1;
