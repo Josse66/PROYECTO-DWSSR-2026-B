@@ -29,6 +29,15 @@ function pintarLista(id, elementos, vacio) {
 }
 
 // ---------- Dispositivo ----------
+// Botón único: muestra "Encender" o "Apagar" según el PWM que reporta el ESP32
+function pintarBotonBomba(encendida) {
+  const boton = $('btn-bomba');
+  if (boton.dataset.esperando) return; // aún no llega la confirmación del ESP32
+  boton.textContent = encendida ? 'Apagar bomba' : 'Encender bomba';
+  boton.classList.toggle('btn-peligro', encendida);
+  boton.classList.toggle('btn-primario', !encendida);
+}
+
 function pintarDispositivo() {
   const d = estado.dispositivos.get(estado.dispositivo);
   if (!d) {
@@ -46,10 +55,14 @@ function pintarDispositivo() {
   else if (d.simulado) chip(fuente, 'SIMULADO', 'aviso');
 
   $('disp-pwm').textContent = d.pwm ?? '—';
+  pintarBotonBomba(Number(d.pwm) > 0);
   $('disp-recibidos').textContent = d.recibidos ?? 0;
   $('disp-perdidos').textContent = d.perdidos ?? 0;
   $('disp-invalidos').textContent = d.invalidos ?? 0;
-  $('disp-rssi').textContent = Number.isFinite(d.rssi) ? `${d.rssi} dBm` : '—';
+  let conexion = '—';
+  if (d.via === 'usb') conexion = 'Cable USB';
+  else if (Number.isFinite(d.rssi)) conexion = `WiFi ${d.rssi} dBm`;
+  $('disp-rssi').textContent = conexion;
   $('disp-ultimo').textContent = d.ultimoMensaje ? hora(d.ultimoMensaje) : '—';
 }
 
@@ -181,7 +194,8 @@ async function seleccionar(deviceId) {
   pintarCorrida();
   if (!deviceId) return;
   const [mediciones, alertas] = await Promise.all([
-    api.get(`/api/mediciones?deviceId=${encodeURIComponent(deviceId)}&limite=120`),
+    // solo los últimos 5 minutos: no mezclar con datos de sesiones anteriores
+    api.get(`/api/mediciones?deviceId=${encodeURIComponent(deviceId)}&limite=120&minutos=5`),
     api.get(`/api/alertas?deviceId=${encodeURIComponent(deviceId)}&limite=30`),
   ]);
   mediciones.forEach(pintarMedicion);
@@ -202,6 +216,7 @@ function conectarEventos() {
     d.ultimoMensaje = m.ts;
     d.pwm = m.meta?.pwm ?? d.pwm;
     d.rssi = m.meta?.rssi ?? d.rssi;
+    d.via = m.meta?.via ?? d.via;
     d.simulado = m.meta?.simulado;
     d.reproduccion = m.meta?.reproduccion;
     d.recibidos = (d.recibidos ?? 0) + 1;
@@ -333,8 +348,21 @@ async function accionCorrida(fn) {
 
 function enlazarAcciones() {
   $('dispositivo').addEventListener('change', (e) => seleccionar(e.target.value));
-  $('btn-encender').addEventListener('click', () => enviarControl({ pwm: 255 }));
-  $('btn-apagar').addEventListener('click', () => enviarControl({ cmd: 'stop' }));
+  $('btn-bomba').addEventListener('click', async () => {
+    const boton = $('btn-bomba');
+    const d = estado.dispositivos.get(estado.dispositivo);
+    const encendida = Number(d?.pwm) > 0;
+    boton.disabled = true;
+    boton.dataset.esperando = '1';
+    boton.textContent = encendida ? 'Apagando…' : 'Encendiendo…';
+    await enviarControl(encendida ? { cmd: 'stop' } : { pwm: 255 });
+    // se espera a que el ESP32 confirme el cambio en su siguiente mensaje (≈1 s)
+    setTimeout(() => {
+      delete boton.dataset.esperando;
+      boton.disabled = false;
+      pintarDispositivo();
+    }, 1500);
+  });
   $('btn-tare').addEventListener('click', () => enviarControl({ cmd: 'tare' }));
   $('pwm-rango').addEventListener('input', (e) => {
     $('pwm-valor').textContent = e.target.value;

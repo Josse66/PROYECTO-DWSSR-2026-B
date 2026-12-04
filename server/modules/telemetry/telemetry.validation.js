@@ -5,7 +5,7 @@
 // Variables que el sistema conoce, con su unidad y un rango físicamente
 // posible para el banco de pruebas (no son umbrales de anomalía).
 export const VARIABLES = {
-  corriente: { unidad: 'A', min: -1, max: 10 },
+  corriente: { unidad: 'A', min: -5, max: 5 }, // ACS712 de 5 A
   vibracion: { unidad: 'm/s2', min: 0, max: 200 },
   temperatura: { unidad: 'C', min: -55, max: 125 },
   caudal: { unidad: 'L/min', min: 0, max: 60 },
@@ -53,6 +53,7 @@ export function validarTelemetria(texto, ahora = new Date()) {
   }
 
   const lecturas = {};
+  const fueraDeRango = [];
   if (!datos.readings || typeof datos.readings !== 'object' || Array.isArray(datos.readings)) {
     errores.push('readings falta o no es un objeto');
   } else {
@@ -71,7 +72,10 @@ export function validarTelemetria(texto, ahora = new Date()) {
         return;
       }
       if (lectura.value < def.min || lectura.value > def.max) {
-        errores.push(`${nombre} fuera del rango físico (${def.min} a ${def.max} ${def.unidad})`);
+        // Un sensor mal leído no invalida todo el mensaje: se descarta esa
+        // variable, se marca como falla y las demás se siguen usando.
+        avisos.push(`${nombre} fuera del rango físico (${def.min} a ${def.max} ${def.unidad})`);
+        fueraDeRango.push(nombre);
         return;
       }
       lecturas[nombre] = { value: lectura.value, unit: lectura.unit };
@@ -94,7 +98,10 @@ export function validarTelemetria(texto, ahora = new Date()) {
       ts,
       tsServidor: datos.ts === undefined,
       readings: lecturas,
-      faults: Array.isArray(datos.faults) ? datos.faults.map(String).slice(0, 10) : [],
+      faults: [
+        ...(Array.isArray(datos.faults) ? datos.faults.map(String) : []),
+        ...fueraDeRango.map((v) => `${v}-fuera-de-rango`),
+      ].slice(0, 10),
       meta: {
         pwm: Number.isFinite(meta.pwm) ? meta.pwm : null,
         n: Number.isFinite(meta.n) ? meta.n : null,
