@@ -23,7 +23,8 @@
     "sim": "node scripts/simulador.js",
     "reproducir": "node scripts/reproducir.js",
     "exportar": "node scripts/exportar.js",
-    "evaluar": "node scripts/evaluar.js"
+    "evaluar": "node scripts/evaluar.js",
+    "puente": "node scripts/puente-serial.js"
   },
   "repository": {
     "type": "git",
@@ -48,6 +49,7 @@
     "mongoose": "^9.12.3",
     "morgan": "~1.9.1",
     "mqtt": "^5.16.1",
+    "serialport": "^13.0.0",
     "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0"
   },
