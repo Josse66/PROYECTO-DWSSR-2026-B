@@ -194,7 +194,8 @@ async function seleccionar(deviceId) {
   pintarCorrida();
   if (!deviceId) return;
   const [mediciones, alertas] = await Promise.all([
-    api.get(`/api/mediciones?deviceId=${encodeURIComponent(deviceId)}&limite=120`),
+    // solo los últimos 5 minutos: no mezclar con datos de sesiones anteriores
+    api.get(`/api/mediciones?deviceId=${encodeURIComponent(deviceId)}&limite=120&minutos=5`),
     api.get(`/api/alertas?deviceId=${encodeURIComponent(deviceId)}&limite=30`),
   ]);
   mediciones.forEach(pintarMedicion);

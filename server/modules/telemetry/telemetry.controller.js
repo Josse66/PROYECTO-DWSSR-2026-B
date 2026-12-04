@@ -60,7 +60,8 @@ export function control(req, res) {
   res.json({ ok: true, deviceId, orden });
 }
 
-// GET /api/mediciones?deviceId=bomba01&runId=R-...&limite=120  (últimas N, en orden)
+// GET /api/mediciones?deviceId=bomba01&runId=R-...&limite=120&minutos=10
+// (últimas N, en orden; con minutos solo las de ese tiempo hacia atrás)
 export async function mediciones(req, res) {
   if (!conectado()) {
     res.json([]);
@@ -69,6 +70,10 @@ export async function mediciones(req, res) {
   const filtro = {};
   if (typeof req.query.deviceId === 'string') filtro.deviceId = req.query.deviceId;
   if (typeof req.query.runId === 'string') filtro.runId = req.query.runId;
+  const minutos = Number(req.query.minutos);
+  if (Number.isFinite(minutos) && minutos > 0) {
+    filtro.ts = { $gte: new Date(Date.now() - minutos * 60000) };
+  }
   const docs = await Measurement.find(filtro, { _id: 0, __v: 0, receivedAt: 0 })
     .sort({ ts: -1 })
     .limit(limite(req.query.limite, 120, 2000))
