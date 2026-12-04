@@ -26,6 +26,7 @@ test('acepta un mensaje correcto', () => {
   assert.equal(r.valor.seq, 12);
   assert.equal(r.valor.readings.caudal.value, 3.0);
   assert.equal(r.valor.meta.simulado, true);
+  assert.equal(r.valor.meta.via, 'wifi');
 });
 
 test('rechaza texto que no es JSON', () => {

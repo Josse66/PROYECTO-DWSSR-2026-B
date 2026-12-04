@@ -23,6 +23,7 @@ function obtenerOCrear(deviceId) {
       reproduccion: false,
       ultimasLecturas: null,
       rssi: null,
+      via: null,
     });
   }
   return dispositivos.get(deviceId);
@@ -48,6 +49,7 @@ export function registrarTelemetria(medicion) {
   d.runId = medicion.runId;
   d.pwm = medicion.meta.pwm ?? d.pwm;
   d.rssi = medicion.meta.rssi ?? d.rssi;
+  d.via = medicion.meta.via;
   d.fw = medicion.meta.fw ?? d.fw;
   d.simulado = medicion.meta.simulado;
   d.reproduccion = medicion.meta.reproduccion;

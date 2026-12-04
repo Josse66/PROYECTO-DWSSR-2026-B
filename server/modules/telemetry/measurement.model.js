@@ -34,6 +34,7 @@ const measurementSchema = new Schema({
     pwm: Number,
     n: Number,
     rssi: Number,
+    via: String,
     fw: String,
     simulado: Boolean,
     reproduccion: Boolean,

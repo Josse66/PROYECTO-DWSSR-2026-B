@@ -99,6 +99,8 @@ export function validarTelemetria(texto, ahora = new Date()) {
         pwm: Number.isFinite(meta.pwm) ? meta.pwm : null,
         n: Number.isFinite(meta.n) ? meta.n : null,
         rssi: Number.isFinite(meta.rssi) ? meta.rssi : null,
+        // 'usb' si llega por el puente serial; 'wifi' si el ESP32 publica directo
+        via: meta.via === 'usb' ? 'usb' : 'wifi',
         fw: typeof meta.fw === 'string' ? meta.fw.slice(0, 20) : null,
         simulado: meta.simulado === true,
         reproduccion: meta.reproduccion === true,
